@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+
+# Superseded by git history now that this is a real repo
+index.backup-*.html
+
+# Unused: leftover from an earlier attempt, no longer referenced in index.html
+assets/video/virupaksha-temple.mp4

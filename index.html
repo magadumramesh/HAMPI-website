@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HAMPI — The Frozen Empire</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23140F0C'/%3E%3Ccircle cx='50' cy='50' r='34' fill='none' stroke='%23F2C879' stroke-width='3'/%3E%3Cline x1='50' y1='16' x2='50' y2='30' stroke='%23F2C879' stroke-width='3'/%3E%3Cline x1='50' y1='70' x2='50' y2='84' stroke='%23F2C879' stroke-width='3'/%3E%3Cline x1='16' y1='50' x2='30' y2='50' stroke='%23F2C879' stroke-width='3'/%3E%3Cline x1='70' y1='50' x2='84' y2='50' stroke='%23F2C879' stroke-width='3'/%3E%3Ccircle cx='50' cy='50' r='6' fill='%23F2C879'/%3E%3C/svg%3E">
+<meta name="description" content="A cinematic journey through the ancient ruins of Hampi, Karnataka — the frozen capital of the Vijayanagara Empire.">
+
+<!-- Fonts: self-hosted (not Google Fonts CDN). That CDN intermittently 404'd on specific
+     weight files during testing — for Noto Serif Kannada, a failed weight falls back to a
+     font that can't shape Kannada conjuncts/vowel-signs correctly, which reads as "trimmed"
+     text. Self-hosting removes that whole failure class. -->
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+
+<!-- Tailwind -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          display: ['Cinzel', 'serif'],
+          kannada: ['"Noto Serif Kannada"', 'serif'],
+          body: ['Inter', 'sans-serif'],
+        },
+        colors: {
+          stone: {
+            950: '#140F0C',
+            900: '#1D1611',
+            800: '#2C2119',
+            700: '#3E2E22',
+          },
+          terracotta: {
+            400: '#D98A63',
+            500: '#C2694A',
+            600: '#A6543A',
+          },
+          amber: {
+            300: '#F2C879',
+            400: '#E0A458',
+            500: '#C98A3D',
+          },
+          twilight: {
+            700: '#3B2650',
+            800: '#2A1B3D',
+            900: '#190F2A',
+          },
+          sand: '#EFE3CE',
+          cream: '#F7EFDF',
+        },
+      },
+    },
+  };
+</script>
+
+<!-- GSAP -->
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+
+<!-- The procedural WebGL hero (assets/js/hero-scene.js) is parked, not deleted — the hero now
+     uses a Kling-generated video of the real monument instead. Its importmap/script tag are
+     removed so Three.js isn't fetched; re-add both if that direction gets picked back up. -->
+
+<style>
+  :root{
+    --grain-opacity: 0.05;
+  }
+  *{ scroll-behavior: auto; }
+  html{ background:#140F0C; }
+  body{
+    background:#140F0C;
+    color:#F7EFDF;
+    font-family:'Inter', sans-serif;
+    overflow-x:hidden;
+    cursor:none;
+  }
+  @media (pointer:coarse){
+    body{ cursor:auto; }
+  }
+
+  ::selection{ background:#C2694A; color:#F7EFDF; }
+
+  /* ---------- custom scrollbar ---------- */
+  ::-webkit-scrollbar{ width:9px; }
+  ::-webkit-scrollbar-track{ background:#1D1611; }
+  ::-webkit-scrollbar-thumb{ background:#A6543A; border-radius:9px; }
+
+  /* ---------- film grain overlay ---------- */
+  .grain{
+    position:fixed; inset:0; pointer-events:none; z-index:70; opacity:var(--grain-opacity); mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ---------- custom cursor ---------- */
+  .cursor-dot, .cursor-ring{
+    position:fixed; top:0; left:0; pointer-events:none; z-index:80; border-radius:50%;
+    transform:translate(-50%,-50%); will-change:transform;
+  }
+  .cursor-dot{ width:6px; height:6px; background:#F2C879; }
+  .cursor-ring{ width:38px; height:38px; border:1px solid rgba(242,200,121,0.55); transition:width .25s ease, height .25s ease, border-color .25s ease, background-color .25s ease; }
+  .cursor-ring.is-active{ width:64px; height:64px; background:rgba(242,200,121,0.08); border-color:rgba(242,200,121,0.9); }
+  @media (pointer:coarse){
+    .cursor-dot, .cursor-ring{ display:none; }
+  }
+
+  /* ---------- nav ---------- */
+  .nav-link{ position:relative; }
+  .nav-link::after{
+    content:''; position:absolute; left:0; bottom:-4px; width:0; height:1px; background:#F2C879;
+    transition:width .35s ease;
+  }
+  .nav-link:hover::after{ width:100%; }
+
+  /* ---------- video hero ---------- */
+  #hero-video-wrap{ position:absolute; inset:0; z-index:0; overflow:hidden; background:#0a0705; }
+  .hero-video{
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 38%;
+    will-change:opacity;
+  }
+
+  /* Warm grade to unify the clip's tone with the rest of the site's palette, plus a soft
+     vignette so the edges recede and the overlay copy stays legible without a heavy scrim. */
+  #hero-grade{
+    background:
+      radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(10,7,5,0.55) 100%),
+      linear-gradient(160deg, rgba(194,105,74,0.16) 0%, transparent 40%, rgba(42,27,61,0.14) 100%);
+    mix-blend-mode:multiply;
+  }
+
+  #hero-fallback{
+    position:absolute; inset:0; z-index:1; background-size:cover; background-position:center 38%;
+    display:none;
+  }
+  #hero-fallback.is-active{ display:block; }
+
+  #hero-loader{
+    position:absolute; inset:0; z-index:40; background:#0a0705;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    transition:opacity 0.6s ease;
+    /* Pure-CSS last resort, no JS required: force this out of the way after 7s no matter
+       what. JS normally hides it well before this via display:none; this only matters if
+       script execution failed entirely, in which case the video (playing natively) or the
+       poster image is still visible underneath rather than a permanently black screen. */
+    animation: hero-loader-failsafe 0.01s 7s forwards;
+  }
+  @keyframes hero-loader-failsafe{ to{ opacity:0; visibility:hidden; pointer-events:none; } }
+  #hero-splash{ display:flex; flex-direction:column; align-items:center; gap:0.9rem; padding:0 1.5rem; text-align:center; }
+  .splash-word{
+    display:block; opacity:0; transform:scale(0.85);
+    background:linear-gradient(90deg, #F2C879 0%, #E0A458 45%, #C2694A 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 4px 30px rgba(242,200,121,0.22));
+  }
+  /* Kannada conjuncts and vowel-signs (matras) extend well above/below Latin ascender/descender
+     height — a tight line-height clips them. 1.6 + vertical padding gives them room. */
+  #splash-kannada{ font-size:clamp(2.2rem, 8vw, 5rem); line-height:1.6; padding:0.3em 0; }
+  #splash-english{ font-size:clamp(1.1rem, 4vw, 2rem); letter-spacing:0.5em; padding-left:0.5em; /* optically balance tracking */ }
+  .hero-loader-ring{
+    position:absolute; bottom:14%; width:26px; height:26px; border-radius:50%;
+    border:1px solid rgba(242,200,121,0.2); border-top-color:#F2C879;
+    animation:hero-spin 1s linear infinite;
+  }
+  @keyframes hero-spin{ to{ transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce){
+    .hero-loader-ring{ animation-duration:2.4s; }
+  }
+
+  .hero-scrim{
+    background:
+      linear-gradient(180deg, rgba(10,7,5,0.15) 0%, rgba(10,7,5,0.1) 40%, rgba(10,7,5,0.8) 88%, #0a0705 100%),
+      linear-gradient(90deg, rgba(10,7,5,0.6) 0%, rgba(10,7,5,0.05) 35%, rgba(10,7,5,0.05) 65%, rgba(10,7,5,0.5) 100%);
+  }
+
+  /* z-index:60 — above #site-nav (z-50). While the nav is faded to opacity:0 during the
+     intro it still intercepts pointer events by default, which would otherwise silently
+     swallow clicks on the skip/sound controls sitting in the same top-right screen region. */
+  #hero-controls{ position:absolute; top:88px; right:20px; z-index:60; display:flex; gap:10px; }
+  @media (min-width:768px){ #hero-controls{ top:26px; right:28px; } }
+  .hero-ctrl-btn{
+    width:38px; height:38px; border-radius:9999px; display:flex; align-items:center; justify-content:center;
+    background:rgba(10,7,5,0.45); border:1px solid rgba(242,200,121,0.3); color:#F2C879;
+    backdrop-filter:blur(6px); cursor:pointer; transition:background-color .25s ease, border-color .25s ease;
+  }
+  .hero-ctrl-btn:hover, .hero-ctrl-btn:focus-visible{ background:rgba(242,200,121,0.15); border-color:#F2C879; }
+  .hero-ctrl-btn:focus-visible{ outline:2px solid #F2C879; outline-offset:2px; }
+
+  .kicker{ letter-spacing:0.45em; }
+
+  .kannada-grade{
+    display:inline-block; line-height:1.7; padding:0.15em 0;
+    background:linear-gradient(90deg, #F2C879 0%, #E0A458 55%, #D98A63 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    -webkit-text-fill-color:transparent;
+  }
+
+  /* ---------- mask line reveal (narrative) ---------- */
+  .mask-line{ overflow:hidden; display:block; }
+  .mask-line > span{ display:inline-block; transform:translateY(110%); will-change:transform; }
+
+  /* ---------- journey: pinned cinematic walk-through ---------- */
+  #journey-pin{ background:#140F0C; }
+  .journey-scene{ position:absolute; inset:0; opacity:0; will-change:opacity; }
+  .journey-scene[data-scene="0"]{ opacity:1; }
+  .journey-img{
+    position:absolute; inset:-6%; background-size:cover; background-position:center;
+    animation:kenburns 13s ease-in-out infinite alternate; will-change:transform;
+  }
+  .journey-scene[data-scene="0"] .journey-img{ background-position:center 18%; }
+  @media (max-width:767px){
+    .journey-scene[data-scene="0"] .journey-img{ background-position:center 10%; }
+  }
+  .journey-video{
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#140F0C;
+  }
+  .journey-scene:nth-child(2) .journey-img{ animation-delay:-3s; }
+  .journey-scene:nth-child(3) .journey-img{ animation-delay:-7s; }
+  .journey-scene:nth-child(4) .journey-img{ animation-delay:-2s; }
+  .journey-scene:nth-child(5) .journey-img{ animation-delay:-9s; }
+  @keyframes kenburns{
+    0%{ transform:scale(1) translate3d(0,0,0); }
+    100%{ transform:scale(1.12) translate3d(-1%,-1.5%,0); }
+  }
+  .journey-scrim{
+    position:absolute; inset:0;
+    background:
+      linear-gradient(180deg, rgba(20,15,12,0.15) 0%, rgba(20,15,12,0.1) 35%, rgba(20,15,12,0.85) 92%, #140F0C 100%),
+      linear-gradient(90deg, rgba(20,15,12,0.45) 0%, rgba(20,15,12,0) 30%, rgba(20,15,12,0) 70%, rgba(20,15,12,0.45) 100%);
+  }
+  .journey-dot{
+    width:9px; height:9px; border-radius:50%; border:1px solid rgba(247,239,223,0.5);
+    background:transparent; transition:background-color .35s ease, border-color .35s ease, transform .35s ease;
+    cursor:pointer;
+  }
+  .journey-dot.is-active{ background:#F2C879; border-color:#F2C879; transform:scale(1.3); }
+  .journey-dot-label{
+    position:absolute; right:22px; top:50%; -webkit-transform:translateY(-50%); transform:translateY(-50%);
+    font-size:10px; letter-spacing:0.2em; text-transform:uppercase; white-space:nowrap; color:#F7EFDF;
+    opacity:0; pointer-events:none; transition:opacity .3s ease;
+  }
+  .journey-dot-wrap{ position:relative; display:flex; align-items:center; }
+  .journey-dot-wrap:hover .journey-dot-label{ opacity:0.8; }
+  .journey-progress-track{ position:absolute; left:0; bottom:0; width:100%; height:2px; background:rgba(247,239,223,0.15); z-index:20; }
+  .journey-progress-bar{ height:100%; width:0%; background:#F2C879; }
+  .journey-caption-fade{ will-change:opacity, transform; }
+
+  @media (prefers-reduced-motion: reduce){
+    .journey-img{ animation:none; }
+  }
+
+  /* ---------- reveal-up utility (simple fade/slide) ---------- */
+  .reveal-up{ opacity:0; transform:translateY(36px); }
+
+  /* ---------- golden hour section bg driven by JS ---------- */
+  #golden-hour{ background:#C98A3D; transition:none; }
+
+  .btn-ghost{
+    position:relative; overflow:hidden;
+  }
+  .btn-ghost span{ position:relative; z-index:1; }
+  .btn-ghost::before{
+    content:''; position:absolute; inset:0; background:#F2C879; transform:scaleX(0); transform-origin:left;
+    transition:transform .45s cubic-bezier(.65,0,.35,1); z-index:0;
+  }
+  .btn-ghost:hover::before{ transform:scaleX(1); }
+
+  /* reduced motion */
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important; scroll-behavior:auto !important; }
+  }
+
+  .fine-line{ background:linear-gradient(90deg, transparent, rgba(242,200,121,0.6), transparent); }
+
+  #site-nav.nav-scrolled{
+    background-color:rgba(20,15,12,0.9);
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+    box-shadow:0 10px 30px -10px rgba(0,0,0,0.5);
+  }
+</style>
+</head>
+
+<body class="bg-stone-950 font-body antialiased">
+
+<div class="grain"></div>
+<div class="cursor-dot"></div>
+<div class="cursor-ring"></div>
+
+<!-- ================= NAV ================= -->
+<header id="site-nav" class="fixed top-0 left-0 w-full z-50 px-6 md:px-12 py-5 flex items-center justify-between transition-colors duration-500">
+  <a href="#top" class="font-display text-lg md:text-xl tracking-[0.3em] text-cream" data-cursor-hover>HAMPI</a>
+  <nav class="hidden md:flex items-center gap-10 text-xs tracking-[0.2em] uppercase text-sand/90">
+    <a href="#empire" class="nav-link" data-cursor-hover>The Empire</a>
+    <a href="#journey" class="nav-link" data-cursor-hover>The Journey</a>
+    <a href="#chronicles" class="nav-link" data-cursor-hover>Chronicles</a>
+    <a href="#visit" class="nav-link" data-cursor-hover>Visit</a>
+  </nav>
+  <a href="#visit" class="hidden md:inline-block text-xs tracking-[0.2em] uppercase border border-amber-400/60 text-amber-300 px-5 py-2 hover:bg-amber-400 hover:text-stone-950 transition-colors duration-300" data-cursor-hover>Plan Journey</a>
+  <button id="menu-btn" class="md:hidden text-cream" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+</header>
+
+<div id="mobile-menu" class="fixed inset-0 z-40 bg-stone-950/98 backdrop-blur-sm flex flex-col items-center justify-center gap-8 text-2xl font-display text-cream translate-y-[-100%] transition-transform duration-500 ease-[cubic-bezier(.65,0,.35,1)] md:hidden">
+  <a href="#empire" class="mobile-link">The Empire</a>
+  <a href="#journey" class="mobile-link">The Journey</a>
+  <a href="#chronicles" class="mobile-link">Chronicles</a>
+  <a href="#visit" class="mobile-link">Visit</a>
+</div>
+
+<!-- ================= HERO: THE STONE CHARIOT (AI-generated cinematic video) ================= -->
+<section id="top" class="relative h-[100dvh] w-full overflow-hidden bg-black">
+
+  <!-- Two stacked videos, crossfaded into a seamless loop by hero-video.js (a hard cut would
+       jump jarringly from the clip's dramatic golden-ray ending back to its clear opening). -->
+  <div id="hero-video-wrap">
+        <video id="hero-video-a" class="hero-video" muted playsinline preload="none" poster="assets/img/hero-chariot-poster.jpg">
+          <source src="assets/video/hero-chariot.mp4" type="video/mp4">
+        </video>
+        <video id="hero-video-b" class="hero-video" muted playsinline preload="none" style="opacity:0;">
+          <source src="assets/video/hero-chariot.mp4" type="video/mp4">
+        </video>
+      </div>
+
+  <!-- Static fallback: shown if video can't load/play at all -->
+  <div id="hero-fallback" style="background-image:url('assets/img/hero-chariot-poster.jpg');"></div>
+
+  <!-- Opening curtain: black screen, the name arrives in Kannada then English, then both
+       settle aside as the video is revealed underneath. -->
+  <div id="hero-loader" role="status" aria-live="polite" aria-busy="true">
+    <div id="hero-splash">
+      <span id="splash-kannada" class="splash-word font-kannada">ನಮ್ಮ ಹಂಪಿ</span>
+      <span id="splash-english" class="splash-word font-display">HAMPI</span>
+    </div>
+    <div class="hero-loader-ring" aria-hidden="true"></div>
+  </div>
+
+  <div id="hero-grade" class="absolute inset-0 z-10 pointer-events-none"></div>
+  <div class="hero-scrim absolute inset-0 z-10 pointer-events-none"></div>
+
+  <!-- Top-right controls -->
+  <div id="hero-controls">
+    <button id="hero-sound" class="hero-ctrl-btn" type="button" aria-pressed="false" aria-label="Turn on ambient sound">
+      <svg id="hero-sound-icon-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
+      <svg id="hero-sound-icon-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="hidden"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 8a5 5 0 0 1 0 8"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+    </button>
+  </div>
+
+  <!-- Overlay copy -->
+  <div id="hero-content" class="relative z-20 h-full w-full flex flex-col justify-end md:justify-center px-6 md:px-16 pb-36 md:pb-0" style="opacity:0;">
+    <p class="font-kannada kannada-grade text-lg md:text-2xl mb-1">ನಮ್ಮ ಹಂಪಿ</p>
+    <p class="kicker text-amber-300 text-[11px] md:text-xs uppercase mb-5 md:mb-6">Vijayanagara, Reimagined</p>
+    <h1 class="font-display text-cream leading-[1.05] text-[11vw] md:text-[4.4vw] max-w-3xl tracking-tight">
+      Where stone learned to move.
+    </h1>
+    <p class="max-w-md text-sand/80 text-sm md:text-base mt-6 md:mt-8 leading-relaxed">
+      Enter Hampi through the living memory of its most enduring monument.
+    </p>
+    <div class="flex flex-wrap items-center gap-4 mt-8 md:mt-10">
+      <a href="#journey" class="btn-ghost inline-block bg-amber-400 text-stone-950 px-8 py-4 text-xs tracking-[0.25em] uppercase font-medium hover:bg-amber-300 transition-colors duration-300" data-cursor-hover>
+        <span>Begin the journey</span>
+      </a>
+      <a href="#journey" class="inline-block border border-cream/40 text-cream px-8 py-4 text-xs tracking-[0.25em] uppercase hover:border-amber-300 hover:text-amber-300 transition-colors duration-300" data-cursor-hover>
+        Explore the chariot
+      </a>
+    </div>
+  </div>
+
+  <div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-3 text-sand/70">
+    <span class="text-[10px] tracking-[0.3em] uppercase">Scroll</span>
+    <span class="w-px h-10 bg-gradient-to-b from-amber-300 to-transparent scroll-line"></span>
+  </div>
+</section>
+
+<!-- ================= SECTION 1: THE EMPIRE (intro narrative strip) ================= -->
+<section id="empire" class="relative bg-stone-950 py-28 md:py-40 px-6 md:px-16">
+  <div class="max-w-4xl mx-auto text-center">
+    <span class="block w-16 h-px fine-line mx-auto mb-8"></span>
+    <h2 class="font-display text-3xl md:text-5xl text-cream leading-snug reveal-block">
+      <span class="mask-line"><span>In 1565, the armies of the Deccan Sultanates</span></span>
+      <span class="mask-line"><span>swept through Vijayanagara and burned it</span></span>
+      <span class="mask-line"><span>for six long months.</span></span>
+    </h2>
+    <p class="mt-10 text-sand/70 text-base md:text-lg max-w-2xl mx-auto leading-relaxed reveal-up">
+      What remains is not a ruin frozen in decay, but a city suspended mid-breath — thousands of temples, palaces and market streets scattered across a lunar landscape of granite boulders, waiting for a traveller willing to listen.
+    </p>
+  </div>
+</section>
+
+<!-- ================= SECTION 2: THE JOURNEY (pinned cinematic walk-through) ================= -->
+<section id="journey" class="relative bg-stone-950">
+  <div id="journey-pin" class="relative h-[100dvh] w-full overflow-hidden">
+
+    <!-- scenes (crossfade tied to scroll progress) -->
+    <div class="journey-scene" data-scene="0">
+      <div class="journey-img" style="background-image:url('https://images.unsplash.com/photo-1767633994425-0eb9a3f20671?q=80&w=2400&auto=format&fit=crop&crop=top');"></div>
+      <div class="journey-scrim"></div>
+    </div>
+    <div class="journey-scene" data-scene="1">
+      <div class="journey-img" style="background-image:url('https://images.unsplash.com/photo-1651073231492-169afcf84f36?q=80&w=2400&auto=format&fit=crop');"></div>
+      <div class="journey-scrim"></div>
+    </div>
+    <div class="journey-scene" data-scene="2">
+      <div class="journey-img" style="background-image:url('https://images.unsplash.com/photo-1651569213711-b29d1fc3f995?q=80&w=2400&auto=format&fit=crop');"></div>
+      <div class="journey-scrim"></div>
+    </div>
+    <div class="journey-scene" data-scene="3">
+      <div class="journey-img" style="background-image:url('https://images.unsplash.com/photo-1764426383228-ab62d7ae4081?q=80&w=2400&auto=format&fit=crop');"></div>
+      <div class="journey-scrim"></div>
+    </div>
+    <div class="journey-scene" data-scene="4">
+      <video class="journey-video" muted playsinline preload="auto" poster="assets/img/golden-hour-dusk-poster.jpg">
+        <source src="assets/video/golden-hour-dusk.mp4" type="video/mp4">
+      </video>
+      <div class="journey-scrim"></div>
+    </div>
+
+    <!-- chapter label -->
+    <div class="absolute top-24 md:top-28 left-0 w-full px-6 md:px-16 z-20 pointer-events-none">
+      <p class="kicker text-amber-300 text-xs uppercase">Chapter Two &mdash; A Walk Through Hampi</p>
+    </div>
+
+    <!-- caption stack -->
+    <div class="absolute inset-x-0 bottom-24 md:bottom-24 z-20 px-6 md:px-16">
+      <div class="max-w-2xl journey-caption-fade">
+        <span id="journey-index" class="text-amber-300 font-display text-sm tracking-[0.4em]">I</span>
+        <h3 id="journey-title" class="font-display text-3xl md:text-5xl text-cream mt-3 leading-tight">The Boulder Fields</h3>
+        <p id="journey-caption" class="text-sand/85 text-sm md:text-lg mt-4 max-w-xl leading-relaxed">You arrive where granite gods have slept for centuries.</p>
+      </div>
+    </div>
+
+    <!-- progress dots (desktop) -->
+    <div class="hidden md:flex flex-col gap-6 absolute right-10 top-1/2 -translate-y-1/2 z-20">
+      <div class="journey-dot-wrap"><button class="journey-dot is-active" data-index="0" aria-label="The Boulder Fields"></button><span class="journey-dot-label">Boulder Fields</span></div>
+      <div class="journey-dot-wrap"><button class="journey-dot" data-index="1" aria-label="Virupaksha Temple"></button><span class="journey-dot-label">Virupaksha Temple</span></div>
+      <div class="journey-dot-wrap"><button class="journey-dot" data-index="2" aria-label="The Stone Chariot"></button><span class="journey-dot-label">Stone Chariot</span></div>
+      <div class="journey-dot-wrap"><button class="journey-dot" data-index="3" aria-label="The Bazaar Ruins"></button><span class="journey-dot-label">Bazaar Ruins</span></div>
+      <div class="journey-dot-wrap"><button class="journey-dot" data-index="4" aria-label="The Last Light"></button><span class="journey-dot-label">The Last Light</span></div>
+    </div>
+
+    <div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 text-sand/50 text-[10px] tracking-[0.3em] uppercase pointer-events-none">Keep Walking &darr;</div>
+
+    <div class="journey-progress-track"><div id="journey-progress-bar" class="journey-progress-bar"></div></div>
+  </div>
+</section>
+
+<!-- ================= SECTION 3: THE NARRATIVE REVEAL ================= -->
+<section id="chronicles" class="relative bg-stone-950 py-28 md:py-40">
+  <div class="px-6 md:px-16 mb-16 md:mb-24">
+    <p class="kicker text-amber-300 text-xs uppercase mb-3">Chapter Three</p>
+    <h2 class="font-display text-4xl md:text-6xl text-cream max-w-3xl leading-[1.05]">The Chronicles of Stone</h2>
+  </div>
+
+  <!-- Narrative block 1 -->
+  <div class="narrative-block relative flex flex-col md:flex-row items-center gap-10 md:gap-0 px-6 md:px-16 mb-32 md:mb-48">
+    <div class="w-full md:w-5/12 order-2 md:order-1 md:pr-12">
+      <span class="text-terracotta-500 text-xs tracking-[0.3em] uppercase" style="color:#D98A63;">I. The Rise</span>
+      <h3 class="font-display text-2xl md:text-3xl text-cream mt-4 leading-snug">
+        <span class="mask-line"><span>Born from the ashes of the</span></span>
+        <span class="mask-line"><span>Delhi Sultanate's southern raids</span></span>
+      </h3>
+      <p class="text-sand/70 mt-5 leading-relaxed reveal-up">In 1336, two brothers founded Vijayanagara on the southern bank of the Tungabhadra — a fortress city built to guard the last unconquered kingdoms of the Deccan.</p>
+    </div>
+    <div class="w-full md:w-7/12 order-1 md:order-2">
+      <div class="narrative-img-wrap relative overflow-hidden rounded-sm h-[45vh] md:h-[70vh] mx-auto" style="width:78%;">
+        <img src="https://images.unsplash.com/photo-1764426382316-14d5c2fd25b7?q=80&w=2000&auto=format&fit=crop" alt="Intricately carved stone ruins of Hampi with weathered granite columns" class="narrative-img w-full h-full object-cover">
+      </div>
+    </div>
+  </div>
+
+  <!-- Narrative block 2 (reversed) -->
+  <div class="narrative-block relative flex flex-col md:flex-row-reverse items-center gap-10 md:gap-0 px-6 md:px-16">
+    <div class="w-full md:w-5/12 order-2 md:pl-12">
+      <span class="text-terracotta-500 text-xs tracking-[0.3em] uppercase" style="color:#D98A63;">II. The Golden Age</span>
+      <h3 class="font-display text-2xl md:text-3xl text-cream mt-4 leading-snug">
+        <span class="mask-line"><span>Under Krishnadevaraya, gold was</span></span>
+        <span class="mask-line"><span>weighed, not counted, in the streets</span></span>
+      </h3>
+      <p class="text-sand/70 mt-5 leading-relaxed reveal-up">Portuguese and Persian travellers wrote of a city larger than Rome — diamonds sold like vegetables, and elephant stables that housed the empire's war machines in marble halls.</p>
+    </div>
+    <div class="w-full md:w-7/12 order-1">
+      <div class="narrative-img-wrap relative overflow-hidden rounded-sm h-[45vh] md:h-[70vh] mx-auto" style="width:78%;">
+        <img src="https://images.unsplash.com/photo-1767633994425-0eb9a3f20671?q=80&w=2000&auto=format&fit=crop" alt="Sweeping boulder landscape of Hampi near Matanga Hill at dusk" class="narrative-img w-full h-full object-cover">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SECTION 4: GOLDEN HOUR + FOOTER ================= -->
+<section id="golden-hour" class="relative overflow-hidden">
+  <div class="relative z-10 px-6 md:px-16 pt-32 md:pt-44 pb-20 text-center">
+    <span class="block w-16 h-px bg-stone-950/40 mx-auto mb-8"></span>
+    <p class="kicker text-stone-950/70 text-xs uppercase mb-4">Chapter Four</p>
+    <h2 class="font-display text-4xl md:text-6xl text-stone-950 leading-tight max-w-3xl mx-auto">
+      As the sun falls behind Matanga Hill,<br class="hidden md:block"> the empire glows one last time.
+    </h2>
+    <p class="max-w-xl mx-auto mt-8 text-stone-900/80 leading-relaxed">
+      Every dusk, the boulders of Hampi turn the colour of molten bronze — the same light that once fell on an empire of a million people, now falling on you alone.
+    </p>
+  </div>
+
+  <div class="relative z-10 flex justify-center pb-24">
+    <div class="relative w-[88%] md:w-[60%] h-[45vh] md:h-[60vh] rounded-sm overflow-hidden">
+      <img src="https://images.unsplash.com/photo-1676503706850-2d06de482e39?q=80&w=2200&auto=format&fit=crop" alt="Golden hour sunset over the ancient ruins landscape of Hampi" class="w-full h-full object-cover">
+    </div>
+  </div>
+
+  <div id="visit" class="relative z-10 text-center pb-24 px-6">
+    <h3 class="font-display text-2xl md:text-3xl text-cream mb-8">Explore the Ruins in Person</h3>
+    <a href="#top" class="btn-ghost inline-block border border-cream/70 text-cream px-10 py-4 text-xs tracking-[0.3em] uppercase hover:text-stone-950 transition-colors duration-300" data-cursor-hover>
+      <span>Begin the Journey</span>
+    </a>
+  </div>
+
+  <footer class="relative z-10 border-t border-cream/10 px-6 md:px-16 py-10 flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-cream/60 tracking-[0.15em] uppercase">
+    <span class="font-display text-base tracking-[0.3em] text-cream">HAMPI</span>
+    <p class="text-center">UNESCO World Heritage Site &mdash; Karnataka, India</p>
+    <div class="flex gap-6">
+      <a href="#empire" class="hover:text-cream transition-colors" data-cursor-hover>The Empire</a>
+      <a href="#journey" class="hover:text-cream transition-colors" data-cursor-hover>The Journey</a>
+      <a href="#chronicles" class="hover:text-cream transition-colors" data-cursor-hover>Chronicles</a>
+    </div>
+  </footer>
+</section>
+
+<script>
+/* ============ Hero: video plays natively FIRST, no library dependency ============
+ * This is THE FIRST THING that runs in this entire script, on purpose. Everything else here
+ * (including the gsap.registerPlugin call right below) assumes the GSAP/ScrollTrigger CDN
+ * scripts loaded successfully — if they didn't, that statement throws immediately and (since
+ * classic scripts stop dead on an uncaught error) nothing after it would ever run, no matter
+ * how defensively it was written. So the one thing that must always work — the hero video
+ * actually playing instead of sitting on a static poster forever — is placed ahead of that
+ * risk entirely, using only plain DOM APIs. */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+
+(function () {
+  const videoA = document.getElementById('hero-video-a');
+  if (!videoA || reduceMotion) return; // reduced motion: never touch the video, poster only — no bytes fetched
+  videoA.preload = 'auto';
+  videoA.loop = true;
+  videoA.muted = true;
+  const p = videoA.play();
+  if (p) p.catch(() => { document.addEventListener('click', () => videoA.play().catch(() => {}), { once: true }); });
+})();
+
+if (reduceMotion) {
+  // Reduced motion: static poster immediately, no splash, no video fetch at all.
+  document.getElementById('hero-fallback').classList.add('is-active');
+  document.getElementById('hero-loader').style.display = 'none';
+  document.getElementById('hero-content').style.opacity = '1';
+  document.getElementById('site-nav').style.opacity = '1';
+  document.getElementById('hero-controls').style.display = 'none';
+}
+
+try {
+  gsap.registerPlugin(ScrollTrigger);
+} catch (err) {
+  console.error('[hero] GSAP failed to load — video still plays natively, rest of the page will be static:', err);
+  const ld = document.getElementById('hero-loader');
+  if (ld) ld.style.display = 'none';
+  const hc = document.getElementById('hero-content');
+  if (hc) hc.style.opacity = '1';
+  const nav = document.getElementById('site-nav');
+  if (nav) nav.style.opacity = '1';
+  const hcontrols = document.getElementById('hero-controls');
+  if (hcontrols) hcontrols.style.display = 'none';
+}
+
+/* ============ Hero: GSAP-enhanced layer — splash reveal + seamless crossfade loop ============
+ * Wrapped separately from the plain-JS block above so a GSAP failure here can't take the
+ * native autoplay/loop video down with it. Sequence: black screen -> "ನಮ್ಮ ಹಂಪಿ" arrives ->
+ * hold -> "HAMPI" arrives -> hold -> both settle away -> curtain lifts. Timed on a fixed,
+ * short choreography (not an open-ended wait for the video) so it's never slow to resolve —
+ * the video is already playing natively underneath by this point regardless. */
+try {
+  if (!reduceMotion && window.gsap) {
+    const videoA = document.getElementById('hero-video-a');
+    const videoB = document.getElementById('hero-video-b');
+    const heroFallback = document.getElementById('hero-fallback');
+    const heroLoader = document.getElementById('hero-loader');
+    const heroSoundBtn = document.getElementById('hero-sound');
+    const heroSoundIconOff = document.getElementById('hero-sound-icon-off');
+    const heroSoundIconOn = document.getElementById('hero-sound-icon-on');
+    const heroControls = document.getElementById('hero-controls');
+
+    gsap.set('#site-nav', { opacity: 0 });
+    videoB.preload = 'auto';
+    videoA.loop = false; // the crossfade below replaces native looping
+
+    const CROSSFADE = 0.7; // seconds before the clip ends to begin the crossfade
+    let active = videoA;
+    let standby = videoB;
+    let swapping = false;
+
+    function onTimeUpdate() {
+      if (swapping || !active.duration) return;
+      if (active.currentTime >= active.duration - CROSSFADE) {
+        swapping = true;
+        standby.currentTime = 0;
+        standby.play().catch(() => {});
+        gsap.to(standby, { opacity: 1, duration: CROSSFADE, ease: 'sine.inOut' });
+        gsap.to(active, {
+          opacity: 0, duration: CROSSFADE, ease: 'sine.inOut',
+          onComplete: () => {
+            active.pause();
+            const finished = active;
+            active = standby;
+            standby = finished;
+            swapping = false;
+          },
+        });
+      }
+    }
+    videoA.addEventListener('timeupdate', onTimeUpdate);
+    videoB.addEventListener('timeupdate', onTimeUpdate);
+
+    // Genuine playback error (bad codec, 404, etc) — show the static poster and stop.
+    videoA.addEventListener('error', () => {
+      heroFallback.classList.add('is-active');
+      heroControls.style.display = 'none';
+    });
+
+    const splashTl = gsap.timeline({ delay: 0.2 });
+    splashTl
+      .to('#splash-kannada', { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(1.7)' })
+      .to({}, { duration: 0.55 })
+      .to('#splash-english', { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(1.8)' }, '+=0.05')
+      .to({}, { duration: 0.5 })
+      .to('#hero-splash', { opacity: 0, y: -24, scale: 0.94, duration: 0.55, ease: 'power2.inOut' })
+      .call(() => {
+        gsap.to(heroLoader, { opacity: 0, duration: 0.6, ease: 'power2.inOut', onComplete: () => { heroLoader.style.display = 'none'; } });
+        gsap.fromTo('#hero-video-wrap', { opacity: 0 }, { opacity: 1, duration: 1, ease: 'power2.out' });
+        gsap.to('#hero-content', { opacity: 1, duration: 1, ease: 'power2.out' });
+        gsap.to('#site-nav', { opacity: 1, duration: 0.85, ease: 'power2.out' });
+        // Slow ambient scale drift — subtle, so it adds life without fighting the clip's own camera move.
+        gsap.fromTo('#hero-video-wrap', { scale: 1.015 }, { scale: 1.045, duration: 18, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+      });
+
+    /* ---------- sound: the clip's real generated audio, muted by default ---------- */
+    let soundOn = false;
+    heroSoundBtn.addEventListener('click', () => {
+      soundOn = !soundOn;
+      [videoA, videoB].forEach((v) => { v.muted = !soundOn; if (soundOn) v.volume = 0.5; });
+      heroSoundBtn.setAttribute('aria-pressed', String(soundOn));
+      heroSoundBtn.setAttribute('aria-label', soundOn ? 'Turn off ambient sound' : 'Turn on ambient sound');
+      heroSoundIconOff.classList.toggle('hidden', soundOn);
+      heroSoundIconOn.classList.toggle('hidden', !soundOn);
+    });
+
+    /* ---------- pointer parallax (subtle, desktop only) ---------- */
+    if (!isCoarsePointer) {
+      const parX = gsap.quickTo('#hero-video-wrap', 'xPercent', { duration: 1.2, ease: 'power2.out' });
+      const parY = gsap.quickTo('#hero-video-wrap', 'yPercent', { duration: 1.2, ease: 'power2.out' });
+      document.getElementById('top').addEventListener('mousemove', (e) => {
+        const nx = e.clientX / window.innerWidth - 0.5;
+        const ny = e.clientY / window.innerHeight - 0.5;
+        parX(nx * -1.2);
+        parY(ny * -0.8);
+      });
+    }
+
+    /* ---------- pause off-screen (perf) ---------- */
+    new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) { active.play().catch(() => {}); }
+      else { videoA.pause(); videoB.pause(); }
+    }, { threshold: 0.01 }).observe(document.getElementById('top'));
+
+    /* ---------- scroll-away fade for the overlay copy ---------- */
+    gsap.timeline({ scrollTrigger: { trigger: '#top', start: 'top top', end: 'bottom top', scrub: 0.6 } })
+      .to('#hero-content', { opacity: 0, scale: 1.06, y: -50, ease: 'none' }, 0);
+  } else if (!reduceMotion) {
+    // GSAP unavailable — the video is already playing/looping natively from the block above.
+    // Just make sure the rest of the hero isn't stuck hidden behind the curtain.
+    document.getElementById('hero-loader').style.display = 'none';
+    document.getElementById('hero-content').style.opacity = '1';
+    document.getElementById('site-nav').style.opacity = '1';
+    document.getElementById('hero-controls').style.display = 'none';
+  }
+} catch (err) {
+  console.error('[hero] enhanced setup failed — video still plays natively underneath:', err);
+  const ld = document.getElementById('hero-loader');
+  if (ld) ld.style.display = 'none';
+  const hc = document.getElementById('hero-content');
+  if (hc) hc.style.opacity = '1';
+  const nav = document.getElementById('site-nav');
+  if (nav) nav.style.opacity = '1';
+}
+
+/* ============ Custom cursor trail ============ */
+if (!isCoarsePointer) {
+  const dot = document.querySelector('.cursor-dot');
+  const ring = document.querySelector('.cursor-ring');
+  const dotX = gsap.quickTo(dot, 'x', { duration: 0.12, ease: 'power3' });
+  const dotY = gsap.quickTo(dot, 'y', { duration: 0.12, ease: 'power3' });
+  const ringX = gsap.quickTo(ring, 'x', { duration: 0.35, ease: 'power3' });
+  const ringY = gsap.quickTo(ring, 'y', { duration: 0.35, ease: 'power3' });
+
+  window.addEventListener('mousemove', (e) => {
+    dotX(e.clientX); dotY(e.clientY);
+    ringX(e.clientX); ringY(e.clientY);
+  });
+
+  document.querySelectorAll('[data-cursor-hover], a, button').forEach((el) => {
+    el.addEventListener('mouseenter', () => ring.classList.add('is-active'));
+    el.addEventListener('mouseleave', () => ring.classList.remove('is-active'));
+  });
+
+  window.addEventListener('mousedown', () => gsap.to(dot, { scale: 0.5, duration: 0.2 }));
+  window.addEventListener('mouseup', () => gsap.to(dot, { scale: 1, duration: 0.2 }));
+}
+
+/* ============ Mobile menu ============ */
+const menuBtn = document.getElementById('menu-btn');
+const mobileMenu = document.getElementById('mobile-menu');
+let menuOpen = false;
+menuBtn.addEventListener('click', () => {
+  menuOpen = !menuOpen;
+  menuBtn.setAttribute('aria-expanded', String(menuOpen));
+  mobileMenu.style.transform = menuOpen ? 'translateY(0)' : 'translateY(-100%)';
+});
+document.querySelectorAll('.mobile-link').forEach((a) => {
+  a.addEventListener('click', () => {
+    menuOpen = false;
+    menuBtn.setAttribute('aria-expanded', 'false');
+    mobileMenu.style.transform = 'translateY(-100%)';
+  });
+});
+
+/* ============ Nav background on scroll ============ */
+ScrollTrigger.create({
+  start: 'top -80',
+  end: 99999,
+  toggleClass: { targets: '#site-nav', className: 'nav-scrolled' },
+});
+
+gsap.to('.scroll-line', {
+  scaleY: 0.4, opacity: 0, transformOrigin: 'top',
+  repeat: -1, yoyo: true, duration: 1.4, ease: 'power1.inOut',
+});
+
+/* ============ Generic mask-line reveal (used across sections) ============ */
+gsap.utils.toArray('.mask-line > span').forEach((span) => {
+  gsap.to(span, {
+    yPercent: 0,
+    duration: 0.9,
+    ease: 'power4.out',
+    scrollTrigger: { trigger: span, start: 'top 92%', toggleActions: 'play none none reverse' },
+  });
+});
+
+/* ============ Generic fade-up reveal ============ */
+gsap.utils.toArray('.reveal-up').forEach((el) => {
+  gsap.to(el, {
+    opacity: 1, y: 0, duration: 0.8, ease: 'power2.out',
+    scrollTrigger: { trigger: el, start: 'top 90%', toggleActions: 'play none none reverse' },
+  });
+});
+
+/* ============ Section 2: The Journey — pinned cinematic crossfade walk ============ */
+const journeyData = [
+  { index: 'I',   title: 'The Boulder Fields',      caption: 'You arrive where granite gods have slept for centuries.' },
+  { index: 'II',  title: 'Virupaksha Temple',        caption: 'A gopuram still rings with morning prayer, unbroken since 1336.' },
+  { index: 'III', title: 'The Stone Chariot',        caption: 'Wheels carved from a single rock — built to never turn again.' },
+  { index: 'IV',  title: 'The Bazaar Ruins',         caption: 'Diamonds once changed hands here. Now only your footsteps echo.' },
+  { index: 'V',   title: 'The Last Light',           caption: 'The gopuram burns gold, then fades to violet, as it has for five centuries.' },
+];
+
+const journeyScenes = gsap.utils.toArray('.journey-scene');
+const journeyDots = gsap.utils.toArray('.journey-dot');
+const journeyIndexEl = document.getElementById('journey-index');
+const journeyTitleEl = document.getElementById('journey-title');
+const journeyCaptionEl = document.getElementById('journey-caption');
+const journeyCaptionWrap = document.querySelector('.journey-caption-fade');
+const journeyProgressBar = document.getElementById('journey-progress-bar');
+const stops = journeyScenes.length;
+const window_ = 1 / (stops - 1); // spacing between stops (0, .25, .5, .75, 1)
+const journeyVideos = journeyScenes.map((scene) => scene.querySelector('.journey-video'));
+const videoWindow = window_ * 1.4; // wider than the crossfade window so the clip plays across approach+dwell+depart
+let journeyLastStop = 0;
+
+function updateJourney(progress) {
+  journeyScenes.forEach((scene, i) => {
+    const stopPos = i / (stops - 1);
+    const dist = Math.abs(progress - stopPos);
+    const opacity = gsap.utils.clamp(0, 1, 1 - dist / (window_ * 0.85));
+    scene.style.opacity = opacity;
+
+    const video = journeyVideos[i];
+    if (video && video.duration && !isNaN(video.duration)) {
+      const stopPos2 = i / (stops - 1);
+      const local = gsap.utils.clamp(0, 1, (progress - (stopPos2 - videoWindow)) / (2 * videoWindow));
+      video.currentTime = local * video.duration;
+    }
+  });
+
+  const nearest = Math.round(progress * (stops - 1));
+  if (nearest !== journeyLastStop) {
+    journeyLastStop = nearest;
+    const data = journeyData[nearest];
+    journeyDots.forEach((dot, i) => dot.classList.toggle('is-active', i === nearest));
+    if (!reduceMotion) {
+      gsap.timeline()
+        .to(journeyCaptionWrap, { opacity: 0, y: -10, duration: 0.22, ease: 'power1.in' })
+        .call(() => {
+          journeyIndexEl.textContent = data.index;
+          journeyTitleEl.textContent = data.title;
+          journeyCaptionEl.textContent = data.caption;
+        })
+        .fromTo(journeyCaptionWrap, { y: 10 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' });
+    } else {
+      journeyIndexEl.textContent = data.index;
+      journeyTitleEl.textContent = data.title;
+      journeyCaptionEl.textContent = data.caption;
+    }
+  }
+
+  if (journeyProgressBar) journeyProgressBar.style.width = (progress * 100) + '%';
+}
+
+let journeyST;
+function buildJourneyScroll() {
+  const pin = document.getElementById('journey-pin');
+  if (!pin) return;
+  journeyST = ScrollTrigger.create({
+    trigger: pin,
+    start: 'top top',
+    end: '+=380%',
+    scrub: 1,
+    pin: true,
+    invalidateOnRefresh: true,
+    onUpdate: (self) => updateJourney(self.progress),
+  });
+}
+buildJourneyScroll();
+
+// A video's metadata (duration) can finish loading after the user has already scrolled
+// past its trigger point, when no further onUpdate will fire — re-sync it once ready.
+journeyVideos.forEach((video) => {
+  if (!video) return;
+  video.addEventListener('loadedmetadata', () => {
+    if (journeyST) updateJourney(journeyST.progress);
+  });
+});
+
+journeyDots.forEach((dot) => {
+  dot.addEventListener('click', () => {
+    if (!journeyST) return;
+    const i = parseInt(dot.dataset.index, 10);
+    const targetProgress = i / (stops - 1);
+    const scrollY = journeyST.start + targetProgress * (journeyST.end - journeyST.start);
+    window.scrollTo({ top: scrollY, behavior: reduceMotion ? 'auto' : 'smooth' });
+  });
+});
+
+/* ============ Section 3: image expand-on-enter + accompanying scale ============ */
+gsap.utils.toArray('.narrative-img-wrap').forEach((wrap) => {
+  gsap.fromTo(wrap, { width: '78%' }, {
+    width: '100%',
+    ease: 'none',
+    scrollTrigger: { trigger: wrap.closest('.narrative-block'), start: 'top 80%', end: 'top 20%', scrub: 0.8 },
+  });
+  gsap.fromTo(wrap.querySelector('.narrative-img'), { scale: 1.25 }, {
+    scale: 1,
+    ease: 'none',
+    scrollTrigger: { trigger: wrap.closest('.narrative-block'), start: 'top 80%', end: 'top 20%', scrub: 0.8 },
+  });
+});
+
+/* ============ Section 4: daylight amber -> twilight purple background shift ============ */
+gsap.to('#golden-hour', {
+  backgroundColor: '#2A1B3D',
+  ease: 'none',
+  scrollTrigger: { trigger: '#golden-hour', start: 'top bottom', end: 'bottom bottom', scrub: 0.6 },
+});
+gsap.to('#golden-hour h2, #golden-hour p, #golden-hour .kicker', {
+  color: '#F7EFDF',
+  ease: 'none',
+  scrollTrigger: { trigger: '#golden-hour', start: 'top center', end: 'bottom bottom', scrub: 0.6 },
+});
+gsap.to('#golden-hour span.block', {
+  backgroundColor: 'rgba(247,239,223,0.3)',
+  ease: 'none',
+  scrollTrigger: { trigger: '#golden-hour', start: 'top center', end: 'bottom bottom', scrub: 0.6 },
+});
+
+/* ============ Reduced motion: neutralize scrub effects, show final state ============ */
+if (reduceMotion) {
+  // Hero's own reduced-motion handling (static poster, no video) already ran above via
+  // activateHeroFallback(). This covers the rest of the page.
+  ScrollTrigger.getAll().forEach((st) => st.kill());
+  gsap.set('#site-nav', { opacity: 1 });
+  gsap.set('#hero-content', { opacity: 1 });
+  gsap.set('.mask-line > span', { yPercent: 0 });
+  gsap.set('.reveal-up', { opacity: 1, y: 0 });
+  gsap.set('.narrative-img-wrap', { width: '100%' });
+  gsap.set('.narrative-img', { scale: 1 });
+  document.getElementById('golden-hour').style.backgroundColor = '#2A1B3D';
+  document.querySelectorAll('#golden-hour h2, #golden-hour p, #golden-hour .kicker').forEach(el => el.style.color = '#F7EFDF');
+}
+
+/* ============ Refresh on load / resize (fonts & images shift layout) ============ */
+window.addEventListener('load', () => ScrollTrigger.refresh());
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => ScrollTrigger.refresh(), 250);
+});
+</script>
+
+</body>
+</html>
